@@ -463,7 +463,7 @@ nav .nb{position:absolute; top:.15rem; right:calc(50% - 1.4rem); background:var(
     <span class="act">
       <button class="sbtn" type="button" id="reload" aria-label="โหลดใหม่">↻</button>
       <button class="sbtn" type="button" id="setBtn" hidden>⚙ ตั้งค่า</button>
-      <button class="sbtn" type="button" id="logout">ออก</button>
+      <button class="sbtn" type="button" id="logout">ออกจากระบบ</button>
     </span>
   </div>
 </header>
@@ -672,7 +672,7 @@ async function call(action, extra) {
     return { ok: false, error: "offline" };
   }
   setConn(true);
-  if (!j.ok && j.error === "pin" && S) { lock("PIN ใช้ไม่ได้แล้ว ใส่ใหม่อีกครั้ง"); }
+  if (!j.ok && j.error === "pin" && S) { clearSess(); lock("PIN ใช้ไม่ได้แล้ว ใส่ใหม่อีกครั้ง"); }
   return j;
 }
 function setConn(on) {
@@ -730,16 +730,27 @@ function apply(j) {
 }
 
 /* ---------- sign-in ---------- */
-$("gateForm").addEventListener("submit", async e => {
-  e.preventDefault();
-  const pin = $("pin").value.trim();
+/* ---------- one sign-in for the whole site, until midnight (Bangkok) ---------- */
+const SESS = "smawr-session";
+const bkkDay = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
+function getSess() { try { const o = JSON.parse(localStorage.getItem(SESS) || "null"); return o && o.day === bkkDay() && o.pin ? o.pin : null; } catch (e) { return null; } }
+function setSess(pin) { try { localStorage.setItem(SESS, JSON.stringify({ pin, day: bkkDay() })); } catch (e) {} }
+function clearSess() { try { localStorage.removeItem(SESS); } catch (e) {} }
+let midT = null;
+function armMidnight() {
+  clearTimeout(midT);
+  const now = Date.now(), bkk = now + 7 * 36e5, next = Math.floor(bkk / 864e5 + 1) * 864e5 - 7 * 36e5;
+  midT = setTimeout(() => { clearSess(); if (S) lock("ออกจากระบบอัตโนมัติ · เริ่มวันใหม่ ใส่ PIN อีกครั้ง"); }, Math.max(1000, next - now + 2000));
+}
+async function signIn(pin, auto) {
   if (!pin) return;
   if (!API || API.indexOf("http") !== 0) { $("gateErr").textContent = "ยังไม่ได้ตั้งค่าที่อยู่ของชีต · แจ้งเจ้าของ"; return; }
-  $("gateGo").disabled = true; $("gateErr").textContent = "กำลังตรวจ…";
+  $("gateGo").disabled = true; $("gateErr").textContent = auto ? "กำลังเข้าสู่ระบบ…" : "กำลังตรวจ…";
   PIN = pin;
   const j = await call("load");
   $("gateGo").disabled = false;
   if (j.ok) {
+    setSess(pin); armMidnight();
     $("pin").value = ""; $("gateErr").textContent = "";
     $("gate").hidden = true; $("app").hidden = false; document.body.classList.remove("locked");
     bill = []; batch = [];
@@ -747,23 +758,24 @@ $("gateForm").addEventListener("submit", async e => {
     return;
   }
   PIN = null;
+  if (auto) { $("gateErr").textContent = j.error === "offline" ? "ยังไม่เชื่อมต่อ · ตรวจสัญญาณแล้วลองใหม่" : ""; return; }
   $("gateErr").textContent =
     j.error === "pin" ? "PIN ไม่ถูกต้อง · ใส่ผิดหลายครั้ง ระบบจะตอบช้าลง" :
     j.error === "no branch" ? "รหัสนี้ยังไม่ได้ผูกกับสาขา · แจ้งเจ้าของ" :
     j.error === "offline" ? "ยังไม่เชื่อมต่อ · ตรวจสัญญาณแล้วลองใหม่" : errText(j);
-});
+}
+$("gateForm").addEventListener("submit", e => { e.preventDefault(); signIn($("pin").value.trim(), false); });
 function lock(msg) {
   PIN = null; S = null; bill = []; batch = []; lastDoc = null; wkStart = null; payOpen = null; slipCache = {};
   $("app").hidden = true; $("gate").hidden = false; document.body.classList.add("locked");
   $("toast").hidden = true; $("gateErr").textContent = msg || "";
   $("pin").value = ""; $("pin").focus();
 }
-$("logout").addEventListener("click", () => lock(""));
+$("logout").addEventListener("click", () => { clearSess(); lock(""); });
 let idleT = null;
 function poke() {
   clearTimeout(idleT);
-  const m = Number(CFG.idleLockMin) || 20;
-  idleT = setTimeout(() => { if (S) lock("ล็อกอัตโนมัติ เพราะไม่มีการใช้งาน " + m + " นาที"); }, m * 60000);
+  /* SUMMERaware: no idle lock — one sign-in lasts until midnight (armMidnight) */
 }
 ["click", "keydown", "touchstart"].forEach(t => document.addEventListener(t, () => { if (S) poke(); }, { passive: true }));
 
@@ -2168,6 +2180,8 @@ $("cartGo").addEventListener("click", () => { if (cur() !== "recv") { show("sell
 /* ---------- boot ---------- */
 setConn(!!API && API.indexOf("http") === 0);
 $("pin").focus();
+
+{ const sp = getSess(); if (sp) signIn(sp, true); }
 </script>
 </body>
 </html>
