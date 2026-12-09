@@ -6,7 +6,7 @@
 
    apiUrl is that sheet's web app address (Deploy ▸ Web app ▸ …/exec). */
 window.APPEAL_CONFIG = {
-  apiUrl: "",
+  apiUrl: "https://script.google.com/macros/s/AKfycbwLFHrDlW1AUasv3f3v2NyNeVjuKUGF-GoOjKLzgNQTkgkLs4jyHhCZdGIzOCacrxO3mQ/exec",
   /* minutes of no taps before the page locks and asks for the PIN again */
   idleLockMin: 20
 };
