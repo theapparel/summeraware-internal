@@ -743,7 +743,7 @@ $("gateForm").addEventListener("submit", async e => {
     $("pin").value = ""; $("gateErr").textContent = "";
     $("gate").hidden = true; $("app").hidden = false; document.body.classList.remove("locked");
     bill = []; batch = [];
-    apply(j); show("sell"); poke();
+    apply(j); show(({"#stock":"stock","#sales":"sell","#sell":"sell"})[location.hash]||"sell"); poke();
     return;
   }
   PIN = null;
