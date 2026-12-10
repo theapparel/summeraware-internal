@@ -426,9 +426,31 @@ nav button{position:relative}
 nav .nb{position:absolute; top:.15rem; right:calc(50% - 1.4rem); background:var(--sea); color:#fff; font-size:.62rem; font-weight:600;
   min-width:1.05rem; height:1.05rem; border-radius:999px; display:grid; place-items:center; padding:0 .2rem; font-family:var(--mono)}
 .busy{position:fixed; inset:0; background:rgba(250,248,245,.55); z-index:50; display:grid; place-items:center; font-weight:500; color:var(--soft)}
+/* site menu, same as the brand book, Contact Us and Payment pages */
+.sitenav{position:sticky;top:0;z-index:30;background:var(--bg);border-block:1px solid var(--line)}
+.sitenav .scroll{display:flex;gap:4px;padding:8px max(5vw,16px);white-space:nowrap;overflow-x:auto;max-width:60rem;margin:0 auto}
+.sitenav a{flex:none;color:var(--ink);text-decoration:none;font-size:15px;font-weight:400;padding:10px 12px;border-radius:999px;min-height:44px;display:inline-flex;align-items:center}
+.sitenav a:hover,.sitenav a:focus-visible{background:var(--line-soft);outline:2px solid var(--coral)}
+.sitenav a[aria-current="page"]{background:var(--line-soft);outline:2px solid var(--coral)}
+.sitenav .sn-mark{padding:6px 14px 6px 0}
+.sitenav .sn-mark img{height:26px;width:auto;display:block}
+@media(max-width:600px){.sitenav .scroll{padding:6px 12px}.sitenav a{font-size:14px;padding:8px 10px}.sitenav .sn-mark img{height:22px}}
+@media(max-width:480px){.sitenav .sn-mark img{height:24px;width:25px;object-fit:cover;object-position:left center}
+  .sitenav .scroll{gap:0;padding-inline:8px}.sitenav a,.sitenav .sn-mark{padding:8px 5px!important;font-size:13.5px}}
+.gate{min-height:calc(100dvh - 62px)}
+/* editing a saved bill */
+.editbar{border:1px solid var(--coral);background:var(--coral-soft);border-radius:13px;padding:.7rem .85rem;margin:.2rem 0 .8rem;font-size:.86rem;display:grid;gap:.45rem}
+.editbar b{color:var(--coral)}
+.editbar .mini{justify-self:start;margin:0}
+.bill .foot button.edit{margin-left:0;border-color:var(--coral);color:var(--coral)}
+.bill .foot button.edit:only-of-type{margin-left:auto}
 </style>
 </head>
 <body class="locked">
+<nav class="sitenav" aria-label="เมนู"><div class="scroll">
+<a href="../" class="sn-mark" aria-label="SUMMER AWARE — คู่มือแบรนด์"><img alt="" id="snLogo"></a>
+<a href="../#glance">ภาพรวมแบรนด์</a><a href="../contact/">Contact Us</a><a href="../payment/">Payment</a><a href="#sales" id="snSales">Sales</a><a href="#stock" id="snStock">Stock</a>
+</div></nav>
 
 <!-- sign-in -->
 <section class="gate wrap" id="gate">
@@ -483,6 +505,7 @@ nav .nb{position:absolute; top:.15rem; right:calc(50% - 1.4rem); background:var(
     </div>
     <div id="sl3" hidden>
       <div class="vh"><h2>บิลนี้</h2><span class="c" id="billCount"></span></div>
+      <div class="editbar" id="editBar" hidden></div>
       <div class="lines" id="billLines"></div>
       <div id="billMore"></div>
       <button class="go" type="button" id="saveBill"><span>บันทึกการขาย</span><span class="amt" id="billAmt"></span></button>
@@ -768,7 +791,7 @@ async function signIn(pin, auto) {
 }
 $("gateForm").addEventListener("submit", e => { e.preventDefault(); signIn($("pin").value.trim(), false); });
 function lock(msg) {
-  PIN = null; S = null; bill = []; batch = []; lastDoc = null; wkStart = null; payOpen = null; slipCache = {};
+  PIN = null; S = null; bill = []; batch = []; lastDoc = null; endEdit(); wkStart = null; payOpen = null; slipCache = {};
   $("app").hidden = true; $("gate").hidden = false; document.body.classList.add("locked");
   $("toast").hidden = true; $("gateErr").textContent = msg || "";
   $("pin").value = ""; $("pin").focus();
@@ -789,7 +812,10 @@ $("reload").addEventListener("click", () => reload(histQuery()));
 $("brSel").addEventListener("change", e => { branch = e.target.value; bill = []; batch = []; wkStart = null; payOpen = null; slipCache = {}; reload(); });
 
 /* ---------- stock arithmetic ---------- */
-const oh = (c, col, s) => S && S.onHand[c + "|" + col + "|" + s];
+/* while a saved bill is being edited, its pieces count as available again (they come back when it is replaced) */
+let editing = null, editBack = {};
+const oh = (c, col, s) => { if (!S) return undefined; const k = c + "|" + col + "|" + s, v = S.onHand[k];
+  return editBack[k] && cur() === "sell" ? (v || 0) + editBack[k] : v; };
 const has = (c, col, s) => oh(c, col, s) !== undefined;
 const colTotal = (c, col) => P[c].sizes.reduce((a, s) => a + (oh(c, col, s) || 0), 0);
 const styleTotal = c => P[c].colours.reduce((a, x) => a + colTotal(c, x[0]), 0);
@@ -851,6 +877,7 @@ const cur = () => views.find(v => !$("v-" + v).hidden);
 function show(v) {
   views.forEach(x => $("v-" + x).hidden = (x !== v));
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-current", String(b.dataset.v === v)));
+  markSite(v);
   if (v === "stock") drawStock();
   if (v === "week") drawWeek();
   if (v === "hist") drawHist();
@@ -860,6 +887,18 @@ function show(v) {
   sync(); scrollTo(0, 0);
 }
 document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => show(b.dataset.v)));
+/* top site menu: Sales and Stock open those screens here; the hash keeps the tab in step with the screen */
+function markSite(v) {
+  $("snSales").removeAttribute("aria-current"); $("snStock").removeAttribute("aria-current");
+  const h = v === "sell" ? "#sales" : v === "stock" ? "#stock" : "";
+  if (v === "sell") $("snSales").setAttribute("aria-current", "page");
+  if (v === "stock") $("snStock").setAttribute("aria-current", "page");
+  if (h && location.hash !== h) history.replaceState(null, "", h);
+}
+addEventListener("hashchange", () => {
+  const v = ({ "#stock": "stock", "#sales": "sell", "#sell": "sell" })[location.hash];
+  if (v && S && cur() !== v) show(v);
+});
 function rerender() {
   if (!S) return;
   const v = cur();
@@ -998,6 +1037,7 @@ function sStep(n, keep) {
     matrix($("sellMatrix"), sCode, bill, "sell");
   }
   if (n === 3) {
+    drawEditBar();
     $("billCount").textContent = pcs(bill) + " ชิ้น";
     lineList($("billLines"), bill, true, "sell");
     drawBillMore();
@@ -1008,7 +1048,43 @@ function sStep(n, keep) {
 }
 $("sBack").addEventListener("click", () => sStep(1));
 $("addMore").addEventListener("click", () => sStep(1));
-$("dropBill").addEventListener("click", () => { bill = []; meta = newMeta(); sStep(1); sync(); });
+$("dropBill").addEventListener("click", () => {
+  if (editing && editing.voided) { toast("บิลเดิมถูกย้อนแล้ว · กดบันทึกบิลใหม่ให้เสร็จก่อน", true); return; }
+  bill = []; meta = newMeta(); endEdit(); sStep(1); sync(); });
+function endEdit() { editing = null; editBack = {}; }
+function drawEditBar() {
+  const bar = $("editBar"); bar.textContent = "";
+  if (!editing) { bar.hidden = true; $("saveBill").firstChild.textContent = "บันทึกการขาย"; $("dropBill").textContent = "ยกเลิกบิลนี้"; return; }
+  bar.hidden = false;
+  const t = el("div"); t.append("กำลังแก้บิล ", el("b", null, editing.no), " · เพิ่ม/ลดสินค้า ส่วนลด หมายเหตุ แล้วกดบันทึก");
+  bar.appendChild(t);
+  bar.appendChild(el("div", null, editing.voided
+    ? "บิลเดิมย้อนแล้ว · กดบันทึกเพื่อสร้างบิลใหม่"
+    : "บันทึกแล้ว บิลเดิมจะถูกย้อน และได้บิลใหม่แทน" + (editing.date !== S.today ? " · บิลใหม่จะลงวันที่วันนี้" : "")));
+  $("saveBill").firstChild.textContent = "บันทึกบิลที่แก้";
+  $("dropBill").textContent = "ยกเลิกการแก้บิล";
+}
+async function startEdit(b) {
+  if (editing && editing.voided) { toast("บิลเดิมถูกย้อนแล้ว · กดบันทึกบิลใหม่ให้เสร็จก่อน", true); return; }
+  const miss = b.lines.find(l => !P[l.code]);
+  if (miss) { toast("แก้ไม่ได้ · ไม่พบ " + miss.code + " ในสาขานี้", true); return; }
+  editBack = {};
+  b.lines.forEach(l => { const k = l.code + "|" + l.colour + "|" + l.size; editBack[k] = (editBack[k] || 0) + l.qty; });
+  bill = b.lines.map(l => ({ code: l.code, colour: l.colour, size: l.size, qty: l.qty, note: l.note || "",
+    dType: l.lineDiscType || "amt", dValue: l.lineDiscType && l.lineDiscValue ? String(l.lineDiscValue) : "" }));
+  const bu = b.buyer || {}, nat = bu.nat || "";
+  meta = newMeta();
+  Object.assign(meta, { discType: b.discType || "amt", discValue: b.discType && b.discValue ? String(b.discValue) : "",
+    gender: bu.gender || "", age: bu.age || "", nat, natOther: !!nat && !NATS.some(n => n[0] === nat), phone: bu.phone || "",
+    pay: b.payMethod && b.payMethod !== "unknown" ? b.payMethod : "", note: (b.docNote || "").replace(/\s*·?\s*แก้จาก \S+$/, "") });
+  editing = { no: b.no, date: b.date, voided: false };
+  billCid = null;
+  if (b.hasSlip) {
+    busy(true); const j = await call("saleSlip", { docNo: b.no }); busy(false);
+    if (j.ok && j.dataUrl) meta.slip = j.dataUrl; else toast("โหลดสลิปเดิมไม่ได้ · แนบใหม่ได้", true);
+  }
+  show("sell"); sStep(3);
+}
 let billCid = null;
 /* ---------- bill: discount, buyer, payment ---------- */
 const GENDER = [["Male", "ชาย"], ["Female", "หญิง"], ["Other", "ไม่ระบุ"]];
@@ -1284,21 +1360,30 @@ $("saveBill").addEventListener("click", async () => {
   if (!bill.length) return;
   const bad = billProblem();
   if (bad) { toast(bad, true); return; }
-  billCid = billCid || cid();
   const n = pcs(bill), ds = billDiscount(), amt = round2(billSub() - ds);
+  const was = editing ? editing.no : null;
+  if (editing && !editing.voided) {
+    busy(true);
+    const v = await call("void", Object.assign({ docNo: editing.no }, histQuery()));
+    busy(false);
+    if (!v.ok) { if (v.error !== "pin") toast("แก้บิลไม่ได้ · " + errText(v), true); return; }
+    editing.voided = true; editBack = {}; apply(v); sStep(3, true);
+  }
+  billCid = billCid || cid();
+  const note = (meta.note.trim() + (was ? (meta.note.trim() ? " · " : "") + "แก้จาก " + was : "")).slice(0, 300);
   busy(true);
-  const j = await call("save", { kind: "sale", clientId: billCid, docNote: meta.note.trim(),
+  const j = await call("save", { kind: "sale", clientId: billCid, docNote: note,
     lines: bill.map(l => ({ code: l.code, colour: l.colour, size: l.size, qty: l.qty, note: l.note || "",
       dType: itemDisc(l) ? l.dType : "", dValue: itemDisc(l) ? Number(l.dValue) : 0 })),
     discType: ds ? meta.discType : "", discValue: ds ? Number(meta.discValue) : 0,
     buyer: { gender: meta.gender, age: meta.age, nat: meta.nat.trim(), phone: meta.phone.trim() },
     payMethod: meta.pay, slip: meta.pay !== "cash" && meta.slip ? meta.slip : "" });
   busy(false);
-  if (!j.ok) { if (j.error !== "pin") toast(errText(j), true); if (j.ok === false && j.error !== "offline") billCid = null; return; }
-  billCid = null; bill = []; meta = newMeta();
+  if (!j.ok) { if (j.error !== "pin") toast((was ? "บิลเดิมย้อนแล้ว แต่บิลใหม่ยังไม่บันทึก · กดบันทึกอีกครั้ง · " : "") + errText(j), true); if (j.ok === false && j.error !== "offline") billCid = null; return; }
+  billCid = null; bill = []; meta = newMeta(); endEdit();
   apply(j); sStep(1);
   lastDoc = j.result.docNo;
-  toast("บันทึกบิล " + j.result.docNo + " · " + n + " ชิ้น · " + fmtBaht(amt) + " ฿", false, true);
+  toast((was ? "แก้บิล " + was + " → " : "บันทึกบิล ") + j.result.docNo + " · " + n + " ชิ้น · " + fmtBaht(amt) + " ฿", false, true);
 });
 
 /* ---------- RECEIVE ---------- */
@@ -1656,6 +1741,7 @@ function billBox(b, opts) {
       m.appendChild(v); box.append(m, hold);
     } else box.appendChild(m);
   }
+  const canEdit = opts && opts.undo && b.canUndo && b.kind === "sale" && !b.voided;
   if (b.docNote || b.voided || (opts && opts.undo && b.canUndo)) {
     const f = el("div", "foot");
     f.appendChild(el("span", null, b.voided ? "ย้อนแล้ว โดย " + b.voidedBy : (b.docNote ? "หมายเหตุ · " + b.docNote : "")));
@@ -1667,6 +1753,11 @@ function billBox(b, opts) {
         clearTimeout(armed); undoDoc(b.no);
       });
       f.appendChild(u);
+    }
+    if (canEdit) {
+      const e = el("button", "edit", "แก้บิล"); e.type = "button";
+      e.addEventListener("click", () => startEdit(b));
+      f.appendChild(e);
     }
     box.appendChild(f);
   }
@@ -2182,6 +2273,7 @@ function sync() {
 $("cartGo").addEventListener("click", () => { if (cur() !== "recv") { show("sell"); sStep(3); } else rStep(3); sync(); });
 
 /* ---------- boot ---------- */
+$("snLogo").src = document.querySelector("img.logo").src;
 setConn(!!API && API.indexOf("http") === 0);
 $("pin").focus();
 
