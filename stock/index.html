@@ -445,6 +445,36 @@ nav .nb{position:absolute; top:.15rem; right:calc(50% - 1.4rem); background:var(
 #gateWait i{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--coral);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){#gateWait i{animation:none}}
+/* sales summary (owners) */
+nav .wrap{grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:1fr}
+.skpis{display:grid; grid-template-columns:1fr 1fr; gap:.5rem; margin-bottom:1rem}
+.skpi{border:1px solid var(--line); border-radius:13px; padding:.65rem .8rem}
+.skpi .l{font-size:.74rem; color:var(--soft); display:block}
+.skpi .v{font-family:var(--mono); font-variant-numeric:tabular-nums; font-size:1.15rem; font-weight:600}
+.skpi.hero{grid-column:1/-1; border-color:var(--coral)}
+.skpi.hero .v{font-size:1.7rem; color:var(--coral)}
+.sbox{border:1px solid var(--line); border-radius:13px; padding:.75rem .85rem; margin-bottom:.8rem}
+.sbox h3{font-size:.95rem; font-weight:600; color:var(--ink); margin-bottom:.55rem; display:flex; gap:.5rem; align-items:baseline}
+.sbox h3 small{margin-left:auto; font-weight:300; font-size:.74rem; color:var(--soft)}
+.brow{display:grid; grid-template-columns:minmax(0,7.5rem) 1fr auto; gap:.55rem; align-items:center; font-size:.84rem; padding:.18rem 0}
+.brow .lb{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.brow .tr{height:10px; background:var(--line-soft); border-radius:4px; overflow:hidden}
+.brow .br{height:100%; background:var(--ink); border-radius:0 4px 4px 0; min-width:2px}
+.brow .vv{font-family:var(--mono); font-variant-numeric:tabular-nums; font-size:.8rem; text-align:right; white-space:nowrap}
+.brow .vv small{color:var(--soft)}
+.cols{display:flex; align-items:flex-end; gap:2px; height:120px; border-bottom:1px solid var(--line); position:relative}
+.cols .cl{flex:1; display:flex; flex-direction:column; justify-content:flex-end; height:100%; cursor:default; position:relative}
+.cols .cl i{display:block; background:var(--ink); border-radius:4px 4px 0 0; min-height:0}
+.cols .cl:hover i,.cols .cl:focus-visible i,.cols .cl.on i{background:var(--coral)}
+.cols .cl:focus-visible{outline:2px solid var(--coral); outline-offset:1px}
+.cax{display:flex; justify-content:space-between; font-size:.7rem; color:var(--soft); margin-top:.25rem}
+.ctip{min-height:1.4em; font-size:.8rem; color:var(--soft); margin-top:.35rem}
+.ctip b{color:var(--ink); font-family:var(--mono)}
+.tbl{width:100%; border-collapse:collapse; font-size:.8rem}
+.tbl th,.tbl td{padding:.3rem .25rem; border-bottom:1px solid var(--line-soft); text-align:left}
+.tbl th{font-weight:500; color:var(--soft); font-size:.74rem}
+.tbl td.r,.tbl th.r{text-align:right; font-family:var(--mono); font-variant-numeric:tabular-nums}
+.sumnote{font-size:.78rem; color:var(--soft); margin:.2rem 0 .9rem}
 /* editing a saved bill */
 .editbar{border:1px solid var(--coral);background:var(--coral-soft);border-radius:13px;padding:.7rem .85rem;margin:.2rem 0 .8rem;font-size:.86rem;display:grid;gap:.45rem}
 .editbar b{color:var(--coral)}
@@ -626,6 +656,22 @@ nav .nb{position:absolute; top:.15rem; right:calc(50% - 1.4rem); background:var(
     </div>
   </section>
 
+  <section class="view" id="v-sum" hidden>
+    <div class="vh"><h2>สรุปยอดขาย</h2><span class="c" id="sumC"></span></div>
+    <div class="seg" id="sumSeg">
+      <button type="button" data-p="today" aria-pressed="true">วันนี้</button>
+      <button type="button" data-p="7d" aria-pressed="false">7 วัน</button>
+      <button type="button" data-p="month" aria-pressed="false">เดือนนี้</button>
+      <button type="button" data-p="last" aria-pressed="false">เดือนก่อน</button>
+    </div>
+    <div class="range">
+      <div class="f"><label for="sFrom">ตั้งแต่</label><input type="date" id="sFrom"></div>
+      <div class="f"><label for="sTo">ถึง</label><input type="date" id="sTo"></div>
+      <button class="mini" type="button" id="sGo" style="margin:0">ดู</button>
+    </div>
+    <div id="sumBody"></div>
+  </section>
+
   <section class="view" id="v-hist" hidden>
     <div class="vh"><h2>ประวัติ</h2><span class="c" id="histC"></span></div>
     <div class="notice" id="histStaff" hidden>คุณเห็นเฉพาะรายการของคุณเอง วันนี้ ที่ร้านนี้ · กดผิด ย้อนเองได้ภายใน 10 นาที หลังจากนั้นแจ้งเจ้าของ</div>
@@ -666,6 +712,7 @@ nav .nb{position:absolute; top:.15rem; right:calc(50% - 1.4rem); background:var(
     <button type="button" data-v="stock"><span class="ic">▤</span>สต๊อก</button>
     <button type="button" data-v="recv"><span class="ic">↓</span>รับเข้า<span class="nb" id="navIn" hidden></span></button>
     <button type="button" data-v="week" hidden><span class="ic">◷</span>สรุป<span class="nb" id="navSum" hidden></span></button>
+    <button type="button" data-v="sum" id="navSumO" hidden><span class="ic">▥</span>สรุปขาย</button>
     <button type="button" data-v="hist"><span class="ic">≡</span>ประวัติ</button>
   </div></nav>
 </div>
@@ -746,6 +793,8 @@ function apply(j) {
     S.branches.forEach(x => { const o = el("option", null, x.branch); o.value = x.branch; o.selected = x.branch === branch; sel.appendChild(o); });
   } else { sel.hidden = true; $("brName").hidden = false; }
   $("setBtn").hidden = S.me.role !== "owner";
+  $("navSumO").hidden = S.me.role !== "owner";
+  if (S.me.role !== "owner" && cur() === "sum") show("sell");
   $("meName").textContent = S.me.name;
   $("meRole").textContent = S.me.role === "owner" ? "เจ้าของ" : "พนักงาน";
   $("segRecount").hidden = S.me.role !== "owner";
@@ -805,7 +854,7 @@ function enter(j) {
   $("gate").classList.remove("wait");
   $("gate").hidden = true; $("app").hidden = false; document.body.classList.remove("locked");
   bill = []; batch = [];
-  apply(j); show(({ "#stock": "stock", "#sales": "sell", "#sell": "sell" })[location.hash] || "sell"); poke();
+  apply(j); show(({ "#stock": "stock", "#sales": "sell", "#sell": "sell", "#summary": "sum" })[location.hash] || "sell"); poke();
 }
 $("gateForm").addEventListener("submit", e => { e.preventDefault(); signIn($("pin").value.trim(), false); });
 function lock(msg) {
@@ -891,7 +940,7 @@ const money = a => a.reduce((x, l) => x + l.qty * (P[l.code] ? P[l.code].price :
 const cid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
 /* ---------- views ---------- */
-const views = ["sell", "stock", "recv", "week", "hist", "set"];
+const views = ["sell", "stock", "recv", "week", "sum", "hist", "set"];
 const cur = () => views.find(v => !$("v-" + v).hidden);
 function show(v) {
   views.forEach(x => $("v-" + x).hidden = (x !== v));
@@ -900,6 +949,7 @@ function show(v) {
   if (v === "stock") drawStock();
   if (v === "week") drawWeek();
   if (v === "hist") drawHist();
+  if (v === "sum") openSum();
   if (v === "set") loadUsers();
   if (v === "recv") rStep(batch.length ? 3 : 1);
   if (v === "sell") sStep(bill.length ? 3 : 1);
@@ -915,7 +965,7 @@ function markSite(v) {
   if (h && location.hash !== h) history.replaceState(null, "", h);
 }
 addEventListener("hashchange", () => {
-  const v = ({ "#stock": "stock", "#sales": "sell", "#sell": "sell" })[location.hash];
+  const v = ({ "#stock": "stock", "#sales": "sell", "#sell": "sell", "#summary": "sum" })[location.hash];
   if (v && S && cur() !== v) show(v);
 });
 function rerender() {
@@ -1350,6 +1400,7 @@ async function saveNp() {
   const code = np.code.trim().toUpperCase(), old = P[code], lines = npLines();
   if (/^SM/.test(code)) np.category = "SMAWR"; /* SUMMERaware: SM codes are the SMAWR line */
   if (/^BTB/.test(code)) np.category = "BTB";
+  if (/^CC/.test(code)) np.category = "Beachwear"; /* all CC codes are beachwear */
   if (!/^[A-Z0-9][A-Z0-9-]{1,19}$/.test(code)) { toast("ใส่รหัสสินค้า เช่น AC050 (ตัวอักษร/ตัวเลข)", true); return; }
   if (!old && !np.name.trim()) { toast("ใส่ชื่อสินค้า", true); return; }
   if (!old && !(Number(np.price) > 0)) { toast("ใส่ราคาขาย", true); return; }
@@ -2132,6 +2183,143 @@ async function undoDoc(no) {
   apply(j);
   if (lastDoc === no) lastDoc = null;
   toast("ย้อน " + no + " แล้ว");
+}
+
+/* ---------- SALES SUMMARY (owners only) ---------- */
+/* reads sale bills for a date range straight from the Sheet; reversed bills are left out */
+let sumP = "today", sumData = null, sumKey = "";
+function sumRange(p) {
+  const t = S.today, m = t.slice(0, 7);
+  if (p === "today") return [t, t];
+  if (p === "7d") return [addDays(t, -6), t];
+  if (p === "month") return [m + "-01", t];
+  if (p === "last") { const d = new Date(m + "-01T12:00:00Z"); d.setUTCDate(0); const e = d.toISOString().slice(0, 10); return [e.slice(0, 8) + "01", e]; }
+  return [$("sFrom").value || t, $("sTo").value || t];
+}
+document.querySelectorAll("#sumSeg button").forEach(b => b.addEventListener("click", () => {
+  sumP = b.dataset.p; document.querySelectorAll("#sumSeg button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  const [f, t] = sumRange(sumP); $("sFrom").value = f; $("sTo").value = t; loadSum();
+}));
+$("sGo").addEventListener("click", () => {
+  if ($("sFrom").value > $("sTo").value) { toast("วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด", true); return; }
+  sumP = "custom"; document.querySelectorAll("#sumSeg button").forEach(x => x.setAttribute("aria-pressed", "false")); loadSum();
+});
+function openSum() {
+  if (!S || S.me.role !== "owner") { show("sell"); return; }
+  $("sFrom").max = S.today; $("sTo").max = S.today;
+  if (sumP !== "custom") { const [f, t] = sumRange(sumP); $("sFrom").value = f; $("sTo").value = t; }
+  loadSum();
+}
+async function loadSum() {
+  const from = $("sFrom").value, to = $("sTo").value, key = branch + "|" + from + "|" + to;
+  if (sumData && sumKey === key) { drawSum(); }
+  else { $("sumBody").textContent = ""; $("sumBody").appendChild(el("div", "empty", "กำลังโหลดยอดขาย…")); }
+  const j = await call("load", { from, to });
+  if (!j.ok) { if (j.error !== "pin") toast(errText(j), true); return; }
+  if ($("sFrom").value + "|" + $("sTo").value !== from + "|" + to) return;   /* range changed meanwhile */
+  sumKey = key; sumData = { from: j.history.from || from, to: j.history.to || to, docs: j.history.docs };
+  drawSum();
+}
+function bump2(o, k, net, pcs, bills) { const x = o[k] || (o[k] = { net: 0, pcs: 0, bills: 0 }); x.net += net; x.pcs += pcs; x.bills += bills || 0; }
+function drawSum() {
+  const host = $("sumBody"); host.textContent = "";
+  const d = sumData, all = d.docs.filter(x => x.kind === "sale");
+  const bills = all.filter(x => !x.voided), voided = all.length - bills.length;
+  $("sumC").textContent = d.from === d.to ? dlabel(d.from) : dlabel(d.from) + " – " + dlabel(d.to);
+  if (!bills.length) { host.appendChild(el("div", "empty", "ยังไม่มียอดขายในช่วงนี้")); return; }
+  let net = 0, gross = 0, pcs = 0;
+  const byDay = {}, byPay = {}, byCat = {}, byItem = {}, byUser = {}, gen = {}, age = {}, nat = {};
+  bills.forEach(b => {
+    let bn = 0, bp = 0;
+    b.lines.forEach(l => {
+      const g = l.price * l.qty, a = Number(l.amount) || 0;
+      gross += g; net += a; pcs += l.qty; bn += a; bp += l.qty;
+      const p = P[l.code], cat = (p && p.category) || "Others";
+      bump2(byCat, cat, a, l.qty);
+      const it = byItem[l.code] || (byItem[l.code] = { name: l.name || (p && p.name) || "", net: 0, pcs: 0 });
+      it.net += a; it.pcs += l.qty;
+    });
+    bump2(byDay, b.date, bn, bp, 1); bump2(byPay, b.payMethod || "unknown", bn, bp, 1); bump2(byUser, b.user || "—", bn, bp, 1);
+    const bu = b.buyer || {};
+    bump2(gen, bu.gender || "—", bn, bp, 1); bump2(age, bu.age || "—", bn, bp, 1); bump2(nat, bu.nat || "—", bn, bp, 1);
+  });
+  net = round2(net); const disc = round2(gross - net);
+  // headline numbers
+  const k = el("div", "skpis");
+  const kpi = (l, v, hero) => { const b = el("div", "skpi" + (hero ? " hero" : "")); b.append(el("span", "l", l), el("span", "v", v)); k.appendChild(b); };
+  kpi("ยอดขายสุทธิ · Net sales (฿)", fmtBaht(net), true);
+  kpi("จำนวนบิล · Bills", baht(bills.length));
+  kpi("ชิ้น · Pieces", baht(pcs));
+  kpi("เฉลี่ยต่อบิล (฿)", fmtBaht(round2(net / bills.length)));
+  kpi("ส่วนลดรวม (฿)", fmtBaht(disc));
+  host.appendChild(k);
+  host.appendChild(el("p", "sumnote", "ยอดหลังหักส่วนลดแล้ว · ราคาเต็ม " + fmtBaht(round2(gross)) + " ฿" + (voided ? " · ไม่รวมบิลที่ย้อนแล้ว " + voided + " บิล" : "")));
+  // by day: one column per day
+  const days = []; for (let x = d.from; x <= d.to && days.length < 92; x = addDays(x, 1)) days.push(x);
+  if (days.length > 1) {
+    const bx = el("div", "sbox"), h = el("h3", null, "ยอดขายรายวัน (฿)"); h.appendChild(el("small", null, "แตะแท่งเพื่อดูยอด")); bx.appendChild(h);
+    const max = Math.max(...days.map(x => (byDay[x] || {}).net || 0)) || 1;
+    const cols = el("div", "cols"), tip = el("div", "ctip");
+    const say = x => { const v = byDay[x] || { net: 0, bills: 0, pcs: 0 }; tip.textContent = ""; tip.append(dlabel(x) + " · ", el("b", null, fmtBaht(round2(v.net)) + " ฿"), " · " + v.bills + " บิล · " + v.pcs + " ชิ้น"); };
+    days.forEach(x => {
+      const v = (byDay[x] || {}).net || 0, c = el("div", "cl"), i = el("i");
+      i.style.height = (v / max * 100) + "%"; c.appendChild(i); c.tabIndex = 0;
+      c.setAttribute("aria-label", dlabel(x) + " " + fmtBaht(round2(v)) + " บาท");
+      const on = () => { cols.querySelectorAll(".cl.on").forEach(y => y.classList.remove("on")); c.classList.add("on"); say(x); };
+      c.addEventListener("mouseenter", on); c.addEventListener("click", on); c.addEventListener("focus", on);
+      cols.appendChild(c);
+    });
+    const best = days.reduce((a, x) => ((byDay[x] || {}).net || 0) > ((byDay[a] || {}).net || 0) ? x : a, days[0]);
+    say(best);
+    const ax = el("div", "cax"); ax.append(el("span", null, dlabel(days[0])), el("span", null, dlabel(days[days.length - 1])));
+    bx.append(cols, ax, tip); host.appendChild(bx);
+  }
+  // ranked bar lists
+  const bars = (title, obj, label, sub) => {
+    const rows = Object.entries(obj).sort((a, b) => b[1].net - a[1].net);
+    if (!rows.length) return;
+    const bx = el("div", "sbox"), h = el("h3", null, title); if (sub) h.appendChild(el("small", null, sub)); bx.appendChild(h);
+    const max = Math.max(...rows.map(r => r[1].net)) || 1;
+    rows.forEach(([key, v]) => {
+      const r = el("div", "brow"), tr = el("div", "tr"), b = el("div", "br");
+      b.style.width = Math.max(v.net / max * 100, 0) + "%"; tr.appendChild(b);
+      const vv = el("span", "vv"); vv.append(fmtBaht(round2(v.net)) + " ", el("small", null, "· " + (v.bills ? v.bills + " บิล" : v.pcs + " ชิ้น") + " · " + Math.round(v.net / net * 100) + "%"));
+      r.append(el("span", "lb", label(key)), tr, vv); bx.appendChild(r);
+    });
+    host.appendChild(bx);
+  };
+  bars("ตามหมวดสินค้า (฿)", byCat, c => CAT_TH[c] || c);
+  bars("ตามวิธีชำระเงิน (฿)", byPay, m => PAY_TH[m] || m);
+  // top items
+  const items = Object.entries(byItem).sort((a, b) => b[1].net - a[1].net);
+  const ib = el("div", "sbox"), ih = el("h3", null, "สินค้าขายดี"); ih.appendChild(el("small", null, items.length + " รุ่น")); ib.appendChild(ih);
+  const t = el("table", "tbl"), hd = el("tr");
+  [["#", ""], ["สินค้า", ""], ["ชิ้น", "r"], ["ยอด (฿)", "r"]].forEach(([x, c]) => hd.appendChild(el("th", c || null, x)));
+  const th = el("thead"); th.appendChild(hd); t.appendChild(th);
+  const tb = el("tbody");
+  items.slice(0, 15).forEach(([code, v], i) => {
+    const r = el("tr"); r.append(el("td", null, String(i + 1)), el("td", null, code + " · " + v.name), el("td", "r", baht(v.pcs)), el("td", "r", fmtBaht(round2(v.net))));
+    tb.appendChild(r);
+  });
+  t.appendChild(tb); ib.appendChild(t);
+  if (items.length > 15) ib.appendChild(el("p", "sumnote", "แสดง 15 อันดับแรก · ดาวน์โหลด CSV เพื่อดูทั้งหมด"));
+  host.appendChild(ib);
+  bars("ตามพนักงาน (฿)", byUser, u => u);
+  bars("ลูกค้า · เพศ (฿)", gen, g => g === "—" ? "ไม่ระบุ" : (GENDER.find(x => x[0] === g) || [0, g])[1]);
+  bars("ลูกค้า · อายุ (฿)", age, a => a === "—" ? "ไม่ระบุ" : a);
+  bars("ลูกค้า · สัญชาติ (฿)", nat, n => n === "—" ? "ไม่ระบุ" : ((NATS.find(x => x[0] === n) || [0, n])[1]));
+  // CSV of every line
+  const dl = el("button", "mini", "ดาวน์โหลด CSV (ทุกบิล ทุกรายการ)"); dl.type = "button";
+  dl.addEventListener("click", () => {
+    const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    const out = [["date", "time", "bill", "staff", "code", "name", "category", "colour", "size", "qty", "price", "discount", "net", "payment", "gender", "age", "nationality", "note"].join(",")];
+    bills.forEach(b => b.lines.forEach(l => { const bu = b.buyer || {}, p = P[l.code];
+      out.push([b.date, b.time, b.no, b.user, l.code, l.name, (p && p.category) || "", l.colour, l.size, l.qty, l.price, l.discount, l.amount, b.payMethod, bu.gender, bu.age, bu.nat, b.docNote].map(q).join(",")); }));
+    const a = el("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + out.join("\n")], { type: "text/csv" }));
+    a.download = "SUMMERaware sales " + branch + " " + d.from + " to " + d.to + ".csv"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+  host.appendChild(dl);
 }
 
 /* ---------- SETTINGS (owner): names, PINs, branches ---------- */
