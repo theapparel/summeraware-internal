@@ -747,7 +747,9 @@ async function signIn(pin, auto) {
   if (!API || API.indexOf("http") !== 0) { $("gateErr").textContent = "ยังไม่ได้ตั้งค่าที่อยู่ของชีต · แจ้งเจ้าของ"; return; }
   $("gateGo").disabled = true; $("gateErr").textContent = auto ? "กำลังเข้าสู่ระบบ…" : "กำลังตรวจ…";
   PIN = pin;
-  const j = await call("load");
+  let j = await call("load");
+  /* auto sign-in: the Sheet can be slow or busy on first open, so try once more before showing the PIN box */
+  if (auto && !j.ok && j.error !== "pin") { await new Promise(r => setTimeout(r, 1500)); j = await call("load"); }
   $("gateGo").disabled = false;
   if (j.ok) {
     setSess(pin); armMidnight();
