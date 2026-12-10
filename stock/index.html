@@ -793,8 +793,8 @@ const colTotal = (c, col) => P[c].sizes.reduce((a, s) => a + (oh(c, col, s) || 0
 const styleTotal = c => P[c].colours.reduce((a, x) => a + colTotal(c, x[0]), 0);
 const grand = () => S ? S.catalog.reduce((a, p) => a + styleTotal(p.code), 0) : 0;
 /* ---------- categories ---------- */
-const CATS = ["Swimwear", "Beachwear", "Accessories"];
-const CAT_TH = { Swimwear: "ชุดว่ายน้ำ", Beachwear: "ชุดชายหาด", Accessories: "แอคเซสซอรี่" };
+const CATS = ["Swimwear", "Beachwear", "Accessories", "SMAWR"];
+const CAT_TH = { Swimwear: "ชุดว่ายน้ำ", Beachwear: "ชุดชายหาด", Accessories: "แอคเซสซอรี่", SMAWR: "SUMMERaware" };
 const catOf = p => CATS.includes(p.category) ? p.category : "Beachwear";
 const catRank = c => { const i = CATS.indexOf(c); return i < 0 ? 9 : i; };
 let sellCat = "all", stockCat = "all";
@@ -1251,6 +1251,7 @@ function npLines() {
 const npTotal = () => npLines().reduce((a, l) => a + l.qty, 0) + " ชิ้น";
 async function saveNp() {
   const code = np.code.trim().toUpperCase(), old = P[code], lines = npLines();
+  if (/^SM/.test(code)) np.category = "SMAWR"; /* SUMMERaware: SM codes are the SMAWR line */
   if (!/^[A-Z0-9][A-Z0-9-]{1,19}$/.test(code)) { toast("ใส่รหัสสินค้า เช่น AC050 (ตัวอักษร/ตัวเลข)", true); return; }
   if (!old && !np.name.trim()) { toast("ใส่ชื่อสินค้า", true); return; }
   if (!old && !(Number(np.price) > 0)) { toast("ใส่ราคาขาย", true); return; }
