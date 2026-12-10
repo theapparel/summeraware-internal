@@ -716,7 +716,7 @@ function apply(j) {
   $("meRole").textContent = S.me.role === "owner" ? "เจ้าของ" : "พนักงาน";
   $("segRecount").hidden = S.me.role !== "owner";
   $("segSend").hidden = true; /* SUMMERaware: no partner deliveries */
-  $("npOpen").hidden = S.me.role !== "owner";
+  $("npOpen").hidden = false; /* SUMMERaware: every signed-in PIN can add new items */
   if (S.me.role !== "owner" && (rmode === "send" || rmode === "recount")) rmode = "add";
   $("histStaff").hidden = S.me.role === "owner";
   $("histRange").hidden = S.me.role !== "owner";
