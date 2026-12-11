@@ -566,7 +566,7 @@ nav .wrap{grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:1
         <button type="button" data-r="add" aria-pressed="true">รับของเพิ่ม</button>
         <button type="button" data-r="return" aria-pressed="false">คืนคลัง</button>
         <button type="button" data-r="out" aria-pressed="false">ตัดออก</button>
-        <button type="button" data-r="recount" aria-pressed="false" class="own" id="segRecount" hidden>นับใหม่</button>
+        <button type="button" data-r="recount" aria-pressed="false" id="segRecount">แก้สต๊อก</button>
         <button type="button" data-r="send" aria-pressed="false" class="own" id="segSend" hidden>ส่งของไปร้าน</button>
       </div>
       <button class="ghost npbtn" type="button" id="npOpen" hidden>＋ เพิ่มสินค้าใหม่ · New product</button>
@@ -685,7 +685,7 @@ nav .wrap{grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:1
       <button type="button" data-h="add" aria-pressed="false">รับเข้า</button>
       <button type="button" data-h="return" aria-pressed="false">คืนคลัง</button>
       <button type="button" data-h="sale" aria-pressed="false">ขาย/ตัดออก</button>
-      <button type="button" data-h="recount" aria-pressed="false">นับใหม่</button>
+      <button type="button" data-h="recount" aria-pressed="false">แก้สต๊อก</button>
     </div>
     <div id="histList"></div>
   </section>
@@ -725,7 +725,7 @@ const API = CFG.apiUrl || "";
 const $ = id => document.getElementById(id);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 const baht = n => Number(n || 0).toLocaleString("en-US");
-const KL = { sale: "ขาย", add: "รับของเพิ่ม", return: "คืนคลัง", out: "ตัดออก", recount: "นับใหม่" };
+const KL = { sale: "ขาย", add: "รับของเพิ่ม", return: "คืนคลัง", out: "ตัดออก", recount: "แก้สต๊อก" };
 const TH_DAY = ["อา","จ","อ","พ","พฤ","ศ","ส"];
 const TH_MON = ["ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.","ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค."];
 const isoBkk = (t = Date.now()) => new Date(t + 7 * 36e5).toISOString().slice(0, 10);
@@ -797,10 +797,9 @@ function apply(j) {
   if (S.me.role !== "owner" && cur() === "sum") show("sell");
   $("meName").textContent = S.me.name;
   $("meRole").textContent = S.me.role === "owner" ? "เจ้าของ" : "พนักงาน";
-  $("segRecount").hidden = S.me.role !== "owner";
   $("segSend").hidden = true; /* SUMMERaware: no partner deliveries */
   $("npOpen").hidden = false; /* SUMMERaware: every signed-in PIN can add new items */
-  if (S.me.role !== "owner" && (rmode === "send" || rmode === "recount")) rmode = "add";
+  if (S.me.role !== "owner" && rmode === "send") rmode = "add";
   $("histStaff").hidden = S.me.role === "owner";
   $("histRange").hidden = S.me.role !== "owner";
   $("hFrom").value = S.history.from; $("hTo").value = S.history.to;
@@ -1009,7 +1008,7 @@ function matrix(host, code, arr, mode) {
     box.appendChild(chips); host.appendChild(box);
   });
 }
-/* owner recount: type what was counted */
+/* stock adjustment (anyone signed in): type what was counted; History keeps who, before and after */
 function countGrid(host, code) {
   const p = P[code]; host.textContent = "";
   host.appendChild(el("p", "hint", "พิมพ์จำนวนที่นับได้จริง ช่องที่ไม่แก้ = ไม่เปลี่ยน"));
@@ -1461,11 +1460,11 @@ const RH = {
   add: "ของเข้าเพิ่มระหว่างงาน — บวกเข้าสต๊อก",
   return: "ส่งของกลับคลัง — ใช้อันนี้เสมอ ไม่ใช่ “ตัดออก”",
   out: "ของออกโดยไม่มีออเดอร์ — ตัวอย่าง ของมีตำหนิ พนักงานซื้อเอง ย้ายสาขา · ขายแล้วไม่ต้องตัดที่นี่",
-  recount: "เจ้าของเท่านั้น — นับจริงแล้วไม่ตรง ใส่จำนวนที่นับได้",
+  recount: "นับจริงแล้วไม่ตรง ใส่จำนวนที่นับได้ · ทุกครั้งบันทึกไว้ในประวัติ ว่าใครแก้ จากเท่าไรเป็นเท่าไร",
   send: "เจ้าของเท่านั้น — ใส่ของที่ส่งไปร้าน ร้านต้องกดยืนยันรับก่อน สต๊อกจึงจะเพิ่ม · สี/ไซส์ใหม่วางผ่าน “วางทั้งใบ” ได้"
 };
-const RL = { add: "บันทึกของเข้า", return: "บันทึกคืนคลัง", out: "บันทึกตัดออก", recount: "บันทึกนับใหม่", send: "ส่งให้ร้านยืนยัน" };
-const RT = { add: "ตรวจใบส่งของ", return: "ตรวจรายการคืนคลัง", out: "ตรวจรายการตัดออก", recount: "ตรวจยอดนับใหม่", send: "ตรวจใบส่งของ (รอร้านยืนยัน)" };
+const RL = { add: "บันทึกของเข้า", return: "บันทึกคืนคลัง", out: "บันทึกตัดออก", recount: "บันทึกการแก้สต๊อก", send: "ส่งให้ร้านยืนยัน" };
+const RT = { add: "ตรวจใบส่งของ", return: "ตรวจรายการคืนคลัง", out: "ตรวจรายการตัดออก", recount: "ตรวจการแก้สต๊อก", send: "ตรวจใบส่งของ (รอร้านยืนยัน)" };
 const RD = { add: "วันที่ของมาถึงจริง", return: "วันที่ส่งของคืน", out: "วันที่ของออก", recount: "วันที่นับ", send: "วันที่ส่ง" };
 document.querySelectorAll("#recvSeg button").forEach(b => b.addEventListener("click", () => {
   if (b.dataset.r === rmode) return;
@@ -1771,13 +1770,13 @@ function billBox(b, opts) {
   box.appendChild(h);
   const tw = el("div", "tw"), tb = el("table");
   const head = b.kind === "sale" ? ["สินค้า", "สี", "ไซส์", "จำนวน", "ราคา", "รวม"]
-    : b.kind === "recount" ? ["สินค้า", "สี", "ไซส์", "นับได้", "ต่าง"] : ["สินค้า", "สี", "ไซส์", "จำนวน"];
+    : b.kind === "recount" ? ["สินค้า", "สี", "ไซส์", "เดิม → ใหม่", "ต่าง"] : ["สินค้า", "สี", "ไซส์", "จำนวน"];
   const tr = el("tr"); head.forEach((x, i) => { const th = el("th", i > 2 ? "r" : null, x); tr.appendChild(th); });
   const thead = el("thead"); thead.appendChild(tr); tb.appendChild(thead);
   const tbody = el("tbody");
   b.lines.forEach(l => {
     const r = el("tr");
-    const cells = [l.name + " · " + l.code, l.colour, l.size, l.qty];
+    const cells = [l.name + " · " + l.code, l.colour, l.size, b.kind === "recount" ? (l.qty - l.delta) + " → " + l.qty : l.qty];
     if (b.kind === "sale") cells.push(baht(l.price), baht(l.amount));
     if (b.kind === "recount") cells.push((l.delta > 0 ? "+" : "") + l.delta);
     cells.forEach((c, i) => r.appendChild(el("td", i > 2 ? "r" : null, c)));
