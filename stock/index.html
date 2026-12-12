@@ -475,6 +475,8 @@ nav .wrap{grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:1
 .tbl th{font-weight:500; color:var(--soft); font-size:.74rem}
 .tbl td.r,.tbl th.r{text-align:right; font-family:var(--mono); font-variant-numeric:tabular-nums}
 .sumnote{font-size:.78rem; color:var(--soft); margin:.2rem 0 .9rem}
+.unsaved{border:1.5px solid var(--coral);background:var(--coral-soft);color:var(--ink);border-radius:13px;padding:.7rem .85rem;margin:.2rem 0 .6rem;font-size:.88rem}
+.unsaved b{color:var(--coral);margin:0 .25rem}
 /* editing a saved bill */
 .editbar{border:1px solid var(--coral);background:var(--coral-soft);border-radius:13px;padding:.7rem .85rem;margin:.2rem 0 .8rem;font-size:.86rem;display:grid;gap:.45rem}
 .editbar b{color:var(--coral)}
@@ -546,6 +548,7 @@ nav .wrap{grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:1
       <div class="editbar" id="editBar" hidden></div>
       <div class="lines" id="billLines"></div>
       <div id="billMore"></div>
+      <div class="unsaved" id="unsaved" role="alert" hidden>บิลนี้<b>ยังไม่ได้บันทึก</b> · สต๊อกยังไม่ถูกตัด · กด “บันทึกการขาย” อีกครั้ง</div>
       <button class="go" type="button" id="saveBill"><span>บันทึกการขาย</span><span class="amt" id="billAmt"></span></button>
       <button class="ghost" type="button" id="addMore">+ เพิ่มสินค้าอีก</button>
       <button class="ghost" type="button" id="dropBill">ยกเลิกบิลนี้</button>
@@ -753,11 +756,30 @@ async function call(action, extra) {
   if (!j.ok && j.error === "pin" && S) { clearSess(); lock("PIN ใช้ไม่ได้แล้ว ใส่ใหม่อีกครั้ง"); }
   return j;
 }
+let lastLoad = 0, refreshing = false;
 function setConn(on) {
   const c = $("conn");
   c.className = "pill " + (on ? "on" : "off");
-  c.textContent = on ? "เชื่อมต่อแล้ว · Google Sheet" : "ยังไม่เชื่อมต่อ · Not connected";
+  const t = lastLoad ? new Date(lastLoad).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) : "";
+  c.textContent = on ? "อัปเดต " + (t || "แล้ว") + " · Google Sheet" : "ยังไม่เชื่อมต่อ · ข้อมูลเมื่อ " + (t || "—");
 }
+/* Stock & sales from other phones show up here by themselves: every minute while this screen is open,
+   and as soon as the screen comes back. Skipped while someone is in the middle of a bill or a stock entry. */
+async function quietRefresh(force) {
+  if (!S || !PIN || document.hidden || refreshing) return;
+  if (bill.length || batch.length || editing) return;
+  const a = document.activeElement;
+  if (!force && a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  if (!force && Date.now() - lastLoad < 45000) return;
+  refreshing = true;
+  const j = await call("load", histQuery());
+  refreshing = false;
+  if (j.ok && S && !bill.length && !batch.length && !editing) apply(j);
+}
+setInterval(() => quietRefresh(false), 60000);
+addEventListener("beforeunload", e => { if (S && (bill.length || batch.length)) { e.preventDefault(); e.returnValue = ""; } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) quietRefresh(true); });
+addEventListener("pageshow", e => { if (e.persisted) quietRefresh(true); });
 const ERR = {
   offline: "ยังไม่เชื่อมต่อ · ตรวจสัญญาณแล้วลองใหม่ ถ้ายังไม่ได้ แจ้งเจ้าของ",
   busy: "ระบบกำลังบันทึกของอีกเครื่อง ลองใหม่อีกครั้ง",
@@ -783,6 +805,7 @@ function readCache(pin) { try { const o = JSON.parse(sessionStorage.getItem(CACH
 function apply(j) {
   S = j; branch = j.branch;
   try { if (PIN) sessionStorage.setItem(CACHE, JSON.stringify({ pin: PIN, day: bkkDay(), j })); } catch (e) {}
+  if (!j.__cached) { lastLoad = Date.now(); setConn(true); }
   P = {}; S.catalog.forEach(p => P[p.code] = p);
   const b = S.branches.find(x => x.branch === branch) || { branch };
   $("brName").textContent = b.branch;
@@ -1118,7 +1141,7 @@ $("sBack").addEventListener("click", () => sStep(1));
 $("addMore").addEventListener("click", () => sStep(1));
 $("dropBill").addEventListener("click", () => {
   if (editing && editing.voided) { toast("บิลเดิมถูกย้อนแล้ว · กดบันทึกบิลใหม่ให้เสร็จก่อน", true); return; }
-  bill = []; meta = newMeta(); endEdit(); sStep(1); sync(); });
+  bill = []; meta = newMeta(); endEdit(); $("unsaved").hidden = true; sStep(1); sync(); });
 function endEdit() { editing = null; editBack = {}; }
 function drawEditBar() {
   const bar = $("editBar"); bar.textContent = "";
@@ -1441,13 +1464,16 @@ $("saveBill").addEventListener("click", async () => {
   billCid = billCid || cid();
   const note = (meta.note.trim() + (was ? (meta.note.trim() ? " · " : "") + "แก้จาก " + was : "")).slice(0, 300);
   busy(true);
-  const j = await call("save", { kind: "sale", clientId: billCid, docNote: note,
+  const saleBody = { kind: "sale", clientId: billCid, docNote: note,
     lines: bill.map(l => ({ code: l.code, colour: l.colour, size: l.size, qty: l.qty, note: l.note || "",
       dType: itemDisc(l) ? l.dType : "", dValue: itemDisc(l) ? Number(l.dValue) : 0 })),
     discType: ds ? meta.discType : "", discValue: ds ? Number(meta.discValue) : 0,
     buyer: { gender: meta.gender, age: meta.age, nat: meta.nat.trim(), phone: meta.phone.trim() },
-    payMethod: meta.pay, slip: meta.pay !== "cash" && meta.slip ? meta.slip : "" });
+    payMethod: meta.pay, slip: meta.pay !== "cash" && meta.slip ? meta.slip : "" };
+  let j = await call("save", saleBody);
+  if (!j.ok && j.error === "busy") { await new Promise(r => setTimeout(r, 1500)); j = await call("save", saleBody); }
   busy(false);
+  $("unsaved").hidden = j.ok || j.error === "pin";
   if (!j.ok) { if (j.error !== "pin") toast((was ? "บิลเดิมย้อนแล้ว แต่บิลใหม่ยังไม่บันทึก · กดบันทึกอีกครั้ง · " : "") + errText(j), true); if (j.ok === false && j.error !== "offline") billCid = null; return; }
   billCid = null; bill = []; meta = newMeta(); endEdit();
   apply(j); sStep(1);
@@ -1471,6 +1497,7 @@ document.querySelectorAll("#recvSeg button").forEach(b => b.addEventListener("cl
   rmode = b.dataset.r;
   document.querySelectorAll("#recvSeg button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
   batch = []; batchCid = null; $("pasteOut").textContent = ""; rStep(1); sync();
+  if (rmode === "recount") quietRefresh(true);   /* counts are typed over what the Sheet says now, so load it first */
 }));
 function rStep(n, keep) {
   $("rc1").hidden = n !== 1; $("rc2").hidden = n !== 2; $("rc3").hidden = n !== 3; $("rc4").hidden = n !== 4;
@@ -2487,7 +2514,7 @@ $("pin").focus();
   if (sp) {
     $("gate").classList.add("wait");
     const c = readCache(sp);
-    if (c) { PIN = sp; enter(c); }
+    if (c) { PIN = sp; c.__cached = true; enter(c); delete c.__cached; }
     signIn(sp, true);
   } }
 </script>
