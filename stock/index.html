@@ -786,6 +786,9 @@ const ERR = {
   "not enough": "ของในระบบไม่พอ",
   "not counted": "ยังไม่มีในใบนับ · not counted yet",
   "too late": "เกิน 10 นาทีแล้ว ย้อนเองไม่ได้ · แจ้งเจ้าของ",
+  voided: "บิลนี้ถูกย้อนไปแล้ว แก้ไม่ได้",
+  "no bill": "ไม่พบบิลนี้ในสาขานี้ · กด ↻ แล้วลองใหม่",
+  "not a sale": "แก้ได้เฉพาะบิลขาย",
   "owner only": "เฉพาะเจ้าของ",
   "would go negative": "ย้อนไม่ได้ เพราะของถูกขาย/ตัดออกไปแล้วบางส่วน",
   "future date": "วันที่อยู่ในอนาคต",
@@ -1140,7 +1143,6 @@ function sStep(n, keep) {
 $("sBack").addEventListener("click", () => sStep(1));
 $("addMore").addEventListener("click", () => sStep(1));
 $("dropBill").addEventListener("click", () => {
-  if (editing && editing.voided) { toast("บิลเดิมถูกย้อนแล้ว · กดบันทึกบิลใหม่ให้เสร็จก่อน", true); return; }
   bill = []; meta = newMeta(); endEdit(); $("unsaved").hidden = true; sStep(1); sync(); });
 function endEdit() { editing = null; editBack = {}; }
 function drawEditBar() {
@@ -1149,14 +1151,11 @@ function drawEditBar() {
   bar.hidden = false;
   const t = el("div"); t.append("กำลังแก้บิล ", el("b", null, editing.no), " · เพิ่ม/ลดสินค้า ส่วนลด หมายเหตุ แล้วกดบันทึก");
   bar.appendChild(t);
-  bar.appendChild(el("div", null, editing.voided
-    ? "บิลเดิมย้อนแล้ว · กดบันทึกเพื่อสร้างบิลใหม่"
-    : "บันทึกแล้ว บิลเดิมจะถูกย้อน และได้บิลใหม่แทน" + (editing.date !== S.today ? " · บิลใหม่จะลงวันที่วันนี้" : "")));
+  bar.appendChild(el("div", null, "บันทึกแล้วจะแก้ในบิลเดิม · เลขบิล วันที่ และลำดับเดิม ทั้งในแอปและใน Sheet"));
   $("saveBill").firstChild.textContent = "บันทึกบิลที่แก้";
   $("dropBill").textContent = "ยกเลิกการแก้บิล";
 }
 async function startEdit(b) {
-  if (editing && editing.voided) { toast("บิลเดิมถูกย้อนแล้ว · กดบันทึกบิลใหม่ให้เสร็จก่อน", true); return; }
   const miss = b.lines.find(l => !P[l.code]);
   if (miss) { toast("แก้ไม่ได้ · ไม่พบ " + miss.code + " ในสาขานี้", true); return; }
   editBack = {};
@@ -1167,12 +1166,12 @@ async function startEdit(b) {
   meta = newMeta();
   Object.assign(meta, { discType: b.discType || "amt", discValue: b.discType && b.discValue ? String(b.discValue) : "",
     gender: bu.gender || "", age: bu.age || "", nat, natOther: !!nat && !NATS.some(n => n[0] === nat), phone: bu.phone || "",
-    pay: b.payMethod && b.payMethod !== "unknown" ? b.payMethod : "", note: (b.docNote || "").replace(/\s*·?\s*แก้จาก \S+$/, "") });
-  editing = { no: b.no, date: b.date, voided: false };
+    pay: b.payMethod && b.payMethod !== "unknown" ? b.payMethod : "", note: b.docNote || "" });
+  editing = { no: b.no, date: b.date, slip: "" };
   billCid = null;
   if (b.hasSlip) {
     busy(true); const j = await call("saleSlip", { docNo: b.no }); busy(false);
-    if (j.ok && j.dataUrl) meta.slip = j.dataUrl; else toast("โหลดสลิปเดิมไม่ได้ · แนบใหม่ได้", true);
+    if (j.ok && j.dataUrl) { meta.slip = j.dataUrl; editing.slip = j.dataUrl; } else toast("โหลดสลิปเดิมไม่ได้ · แนบใหม่ได้", true);
   }
   show("sell"); sStep(3);
 }
@@ -1454,15 +1453,8 @@ $("saveBill").addEventListener("click", async () => {
   if (bad) { toast(bad, true); return; }
   const n = pcs(bill), ds = billDiscount(), amt = round2(billSub() - ds);
   const was = editing ? editing.no : null;
-  if (editing && !editing.voided) {
-    busy(true);
-    const v = await call("void", Object.assign({ docNo: editing.no }, histQuery()));
-    busy(false);
-    if (!v.ok) { if (v.error !== "pin") toast("แก้บิลไม่ได้ · " + errText(v), true); return; }
-    editing.voided = true; editBack = {}; apply(v); sStep(3, true);
-  }
   billCid = billCid || cid();
-  const note = (meta.note.trim() + (was ? (meta.note.trim() ? " · " : "") + "แก้จาก " + was : "")).slice(0, 300);
+  const note = meta.note.trim().slice(0, 300);
   busy(true);
   const saleBody = { kind: "sale", clientId: billCid, docNote: note,
     lines: bill.map(l => ({ code: l.code, colour: l.colour, size: l.size, qty: l.qty, note: l.note || "",
@@ -1470,15 +1462,19 @@ $("saveBill").addEventListener("click", async () => {
     discType: ds ? meta.discType : "", discValue: ds ? Number(meta.discValue) : 0,
     buyer: { gender: meta.gender, age: meta.age, nat: meta.nat.trim(), phone: meta.phone.trim() },
     payMethod: meta.pay, slip: meta.pay !== "cash" && meta.slip ? meta.slip : "" };
-  let j = await call("save", saleBody);
-  if (!j.ok && j.error === "busy") { await new Promise(r => setTimeout(r, 1500)); j = await call("save", saleBody); }
+  /* editing a saved bill: the server rewrites that bill's own rows (same number, same place, same order) */
+  if (was) Object.assign(saleBody, histQuery(), { docNo: was, slipChanged: !!saleBody.slip && saleBody.slip !== editing.slip });
+  if (was && !saleBody.slipChanged) saleBody.slip = "";   /* the bill keeps its slip; no need to send the picture again */
+  const act = was ? "editSale" : "save";
+  let j = await call(act, saleBody);
+  if (!j.ok && j.error === "busy") { await new Promise(r => setTimeout(r, 1500)); j = await call(act, saleBody); }
   busy(false);
   $("unsaved").hidden = j.ok || j.error === "pin";
-  if (!j.ok) { if (j.error !== "pin") toast((was ? "บิลเดิมย้อนแล้ว แต่บิลใหม่ยังไม่บันทึก · กดบันทึกอีกครั้ง · " : "") + errText(j), true); if (j.ok === false && j.error !== "offline") billCid = null; return; }
+  if (!j.ok) { if (j.error !== "pin") toast((was ? "แก้บิลยังไม่สำเร็จ · บิลเดิมยังเหมือนเดิม · " : "") + errText(j), true); if (j.ok === false && j.error !== "offline") billCid = null; return; }
   billCid = null; bill = []; meta = newMeta(); endEdit();
   apply(j); sStep(1);
-  lastDoc = j.result.docNo;
-  toast((was ? "แก้บิล " + was + " → " : "บันทึกบิล ") + j.result.docNo + " · " + n + " ชิ้น · " + fmtBaht(amt) + " ฿", false, true);
+  lastDoc = was ? null : j.result.docNo;
+  toast((was ? "แก้บิล " : "บันทึกบิล ") + j.result.docNo + " · " + n + " ชิ้น · " + fmtBaht(amt) + " ฿", false, true);
 });
 
 /* ---------- RECEIVE ---------- */
