@@ -475,6 +475,19 @@ nav .wrap{grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:1
 .tbl th{font-weight:500; color:var(--soft); font-size:.74rem}
 .tbl td.r,.tbl th.r{text-align:right; font-family:var(--mono); font-variant-numeric:tabular-nums}
 .sumnote{font-size:.78rem; color:var(--soft); margin:.2rem 0 .9rem}
+.chip.pre{border-style:dashed;border-color:var(--coral)}
+.chip.pre .r{color:var(--coral);font-weight:500}
+.ln.preln{border-left:3px solid var(--coral);padding-left:.5rem}
+tr.prerow td{color:var(--coral)}
+.prebar{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .5rem;border:1px dashed var(--coral);background:var(--coral-soft);border-radius:11px;padding:.5rem .7rem;margin:.5rem 0;font-size:.84rem}
+.prebar b{color:var(--coral)}
+.prebar button{margin-left:auto;font:inherit;font-weight:500;border:1px solid var(--coral);background:var(--bg);color:var(--coral);border-radius:999px;padding:.35rem .8rem;cursor:pointer;min-height:36px}
+.prebar button.arm{background:var(--coral);color:#fff}
+#preList{border:1px solid var(--coral);border-radius:13px;padding:.75rem .85rem;margin-bottom:1rem}
+.preh{font-size:.92rem;margin-bottom:.4rem}.preh b{color:var(--coral)}.preh span{color:var(--soft);font-size:.8rem}
+.precard{border-top:1px solid var(--line-soft);padding-top:.5rem;margin-top:.5rem}
+.pret{display:flex;gap:.5rem;flex-wrap:wrap;font-size:.84rem}.pret span{color:var(--soft)}
+.prel{font-size:.82rem;margin:.15rem 0}.pren{font-size:.78rem;color:var(--soft)}
 .unsaved{border:1.5px solid var(--coral);background:var(--coral-soft);color:var(--ink);border-radius:13px;padding:.7rem .85rem;margin:.2rem 0 .6rem;font-size:.88rem}
 .unsaved b{color:var(--coral);margin:0 .25rem}
 /* editing a saved bill */
@@ -557,6 +570,7 @@ nav .wrap{grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:1
 
   <section class="view" id="v-stock" hidden>
     <div class="vh"><h2>สต๊อก · Stock</h2><span class="c" id="stockC"></span></div>
+    <div id="preList" hidden></div>
     <div class="catbar" id="stockCats" role="group" aria-label="หมวดสินค้า"></div>
     <div id="stockList"></div>
   </section>
@@ -786,6 +800,7 @@ const ERR = {
   "not enough": "ของในระบบไม่พอ",
   "not counted": "ยังไม่มีในใบนับ · not counted yet",
   "too late": "เกิน 10 นาทีแล้ว ย้อนเองไม่ได้ · แจ้งเจ้าของ",
+  "nothing to deliver": "บิลนี้ไม่มีพรีออเดอร์ค้างส่ง",
   voided: "บิลนี้ถูกย้อนไปแล้ว แก้ไม่ได้",
   "no bill": "ไม่พบบิลนี้ในสาขานี้ · กด ↻ แล้วลองใหม่",
   "not a sale": "แก้ได้เฉพาะบิลขาย",
@@ -954,10 +969,13 @@ function tileGroups(host, filter, mkTile) {
     host.appendChild(grid);
   });
 }
-const lineQty = (arr, c, col, s) => { const f = arr.find(l => l.code === c && l.colour === col && l.size === s); return f ? f.qty : 0; };
-function bump(arr, c, col, s, d, floor) {
-  const i = arr.findIndex(l => l.code === c && l.colour === col && l.size === s);
-  if (i < 0) { if (d > 0 || floor === 0) arr.push({ code: c, colour: col, size: s, qty: Math.max(d, 0) }); return; }
+/* a pre-order line (SMAWR, paid now, handed over later) is kept apart from a normal line of the same item */
+const sameLine = (l, c, col, s, pre) => l.code === c && l.colour === col && l.size === s && (pre === undefined || !!l.pre === !!pre);
+const lineQty = (arr, c, col, s, pre) => arr.filter(l => sameLine(l, c, col, s, pre)).reduce((a, l) => a + l.qty, 0);
+const canPre = code => !!(P[code] && P[code].category === "SMAWR");
+function bump(arr, c, col, s, d, floor, pre) {
+  const i = arr.findIndex(l => sameLine(l, c, col, s, pre === undefined ? false : pre));
+  if (i < 0) { if (d > 0 || floor === 0) { const n = { code: c, colour: col, size: s, qty: Math.max(d, 0) }; if (pre) n.pre = true; arr.push(n); } return; }
   arr[i].qty += d; if (arr[i].qty < (floor == null ? 1 : floor)) arr.splice(i, 1);
 }
 const pcs = a => a.reduce((x, l) => x + l.qty, 0);
@@ -1021,14 +1039,16 @@ function matrix(host, code, arr, mode) {
     box.appendChild(t);
     const chips = el("div", "chips");
     sizes.forEach(s => {
-      const left = oh(code, en, s), inArr = lineQty(arr, code, en, s);
+      const left = oh(code, en, s), inArr = lineQty(arr, code, en, s), normal = lineQty(arr, code, en, s, false);
       const b = el("button", "chip"); b.type = "button";
-      const cap = mode === "add" ? false : (left - inArr) <= 0;
-      if (!cap && left <= 1 && mode !== "add") b.classList.add("low");
+      const free = left - normal, pre = mode === "sell" && free <= 0 && canPre(code);
+      const cap = mode === "add" ? false : free <= 0 && !pre;
+      if (!cap && !pre && left <= 1 && mode !== "add") b.classList.add("low");
+      if (pre) b.classList.add("pre");
       b.disabled = cap;
-      b.append(el("span", "s", s), el("span", "r", mode === "add" ? "มี " + left : (left > 0 ? "เหลือ " + left : "หมด")));
+      b.append(el("span", "s", s), el("span", "r", mode === "add" ? "มี " + left : pre ? "พรีออเดอร์" : (left > 0 ? "เหลือ " + left : "หมด")));
       if (inArr) b.appendChild(el("span", "bdg", inArr));
-      b.addEventListener("click", () => { bump(arr, code, en, s, 1); matrix(host, code, arr, mode); sync(); });
+      b.addEventListener("click", () => { bump(arr, code, en, s, 1, undefined, pre); matrix(host, code, arr, mode); sync(); });
       chips.appendChild(b);
     });
     box.appendChild(chips); host.appendChild(box);
@@ -1072,21 +1092,22 @@ function lineList(host, arr, showMoney, mode, withNotes) {
   host.textContent = "";
   arr.forEach(l => {
     const p = P[l.code];
-    const row = el("div", "ln");
+    const row = el("div", "ln" + (l.pre ? " preln" : ""));
     const d = el("div", "d");
     d.append(el("b", null, p.name),
       el("span", null, l.code + " · " + l.colour + " · " + l.size + (showMoney ? " · " + baht(p.price) + " ฿" : "") +
+        (l.pre ? " · พรีออเดอร์ (ตัดสต๊อกตอนส่งของ)" : "") +
         (mode === "recount" ? " · ในระบบ " + oh(l.code, l.colour, l.size) : "") +
         (mode === "send" && !has(l.code, l.colour, l.size) ? " · ใหม่" : "")));
     const ctl = el("div", "ctl");
     const m = el("button", null, "−"); m.type = "button";
     const q = el("span", "q", l.qty);
     const pl = el("button", null, "+"); pl.type = "button";
-    if (mode !== "add" && mode !== "recount" && mode !== "send") pl.disabled = l.qty >= oh(l.code, l.colour, l.size);
+    if (mode !== "add" && mode !== "recount" && mode !== "send" && !l.pre) pl.disabled = l.qty >= oh(l.code, l.colour, l.size);
     const floor = mode === "recount" ? 0 : 1;
     m.setAttribute("aria-label", "ลด"); pl.setAttribute("aria-label", "เพิ่ม");
-    m.addEventListener("click", () => { bump(arr, l.code, l.colour, l.size, -1, floor); rerender(); });
-    pl.addEventListener("click", () => { bump(arr, l.code, l.colour, l.size, 1, floor); rerender(); });
+    m.addEventListener("click", () => { bump(arr, l.code, l.colour, l.size, -1, floor, !!l.pre); rerender(); });
+    pl.addEventListener("click", () => { bump(arr, l.code, l.colour, l.size, 1, floor, !!l.pre); rerender(); });
     ctl.append(m, q, pl);
     row.append(d, ctl);
     if (mode === "sell") { sellLine(host, row, l, p); return; }
@@ -1159,8 +1180,8 @@ async function startEdit(b) {
   const miss = b.lines.find(l => !P[l.code]);
   if (miss) { toast("แก้ไม่ได้ · ไม่พบ " + miss.code + " ในสาขานี้", true); return; }
   editBack = {};
-  b.lines.forEach(l => { const k = l.code + "|" + l.colour + "|" + l.size; editBack[k] = (editBack[k] || 0) + l.qty; });
-  bill = b.lines.map(l => ({ code: l.code, colour: l.colour, size: l.size, qty: l.qty, note: l.note || "",
+  b.lines.forEach(l => { const k = l.code + "|" + l.colour + "|" + l.size; if (l.delta) editBack[k] = (editBack[k] || 0) - l.delta; });
+  bill = b.lines.map(l => ({ code: l.code, colour: l.colour, size: l.size, qty: l.qty, note: l.note || "", pre: l.delta === 0,
     dType: l.lineDiscType || "amt", dValue: l.lineDiscType && l.lineDiscValue ? String(l.lineDiscValue) : "" }));
   const bu = b.buyer || {}, nat = bu.nat || "";
   meta = newMeta();
@@ -1457,7 +1478,7 @@ $("saveBill").addEventListener("click", async () => {
   const note = meta.note.trim().slice(0, 300);
   busy(true);
   const saleBody = { kind: "sale", clientId: billCid, docNote: note,
-    lines: bill.map(l => ({ code: l.code, colour: l.colour, size: l.size, qty: l.qty, note: l.note || "",
+    lines: bill.map(l => ({ code: l.code, colour: l.colour, size: l.size, qty: l.qty, note: l.note || "", preorder: !!l.pre,
       dType: itemDisc(l) ? l.dType : "", dValue: itemDisc(l) ? Number(l.dValue) : 0 })),
     discType: ds ? meta.discType : "", discValue: ds ? Number(meta.discValue) : 0,
     buyer: { gender: meta.gender, age: meta.age, nat: meta.nat.trim(), phone: meta.phone.trim() },
@@ -1731,7 +1752,57 @@ function incomingMap() {
   }));
   return m;
 }
+/* ---------- PRE-ORDERS (SMAWR): paid now, stock taken when handed over ---------- */
+let preList = null, preAt = 0;
+function deliverBar(no, pcsN) {
+  const bar = el("div", "prebar");
+  bar.append(el("span", null, "พรีออเดอร์รอส่ง "), el("b", null, pcsN + " ชิ้น"), el("span", null, " · สต๊อกยังไม่ถูกตัด"));
+  const go = el("button", null, "ส่งของแล้ว"); go.type = "button";
+  let armed = null;
+  go.addEventListener("click", async () => {
+    if (!armed) { go.classList.add("arm"); go.textContent = "แตะอีกครั้ง · ตัดสต๊อก"; armed = setTimeout(() => { armed = null; go.classList.remove("arm"); go.textContent = "ส่งของแล้ว"; }, 4000); return; }
+    clearTimeout(armed); busy(true);
+    const j = await call("deliverPreorder", Object.assign({ docNo: no }, histQuery()));
+    busy(false);
+    if (!j.ok) { if (j.error !== "pin") toast("ส่งของไม่ได้ · " + errText(j), true); return; }
+    preList = null; apply(j); toast("ส่งของบิล " + no + " แล้ว · ตัดสต๊อกแล้ว");
+    if (cur() === "stock") loadPre(true);
+  });
+  bar.appendChild(go);
+  return bar;
+}
+async function loadPre(force) {
+  if (!force && preList && Date.now() - preAt < 60000) { drawPre(); return; }
+  const j = await call("preorders");
+  if (!j.ok) return;
+  preList = j.items || []; preAt = Date.now(); drawPre();
+}
+function drawPre() {
+  const host = $("preList"); if (!host) return; host.textContent = "";
+  const items = preList || [];
+  if (!items.length) { host.hidden = true; return; }
+  host.hidden = false;
+  const byDoc = {};
+  items.forEach(x => (byDoc[x.docNo] = byDoc[x.docNo] || []).push(x));
+  const h = el("div", "preh");
+  h.append(el("b", null, "พรีออเดอร์ค้างส่ง " + items.reduce((a, x) => a + x.qty, 0) + " ชิ้น"), el("span", null, " · " + Object.keys(byDoc).length + " บิล · จ่ายแล้ว รอของ"));
+  host.appendChild(h);
+  Object.keys(byDoc).forEach(no => {
+    const xs = byDoc[no], box = el("div", "precard");
+    const top = el("div", "pret");
+    top.append(el("b", null, no), el("span", null, dlabel(xs[0].date) + " · " + xs[0].user + (xs[0].phone ? " · โทร " + xs[0].phone : "")));
+    box.appendChild(top);
+    xs.forEach(x => {
+      const left = oh(x.code, x.colour, x.size) || 0;
+      box.appendChild(el("div", "prel", x.code + " " + x.name + " · " + x.colour + " · " + x.size + " × " + x.qty + (left >= x.qty ? " · มีของแล้ว" : " · ยังไม่มีของ (มี " + left + ")")));
+    });
+    if (xs[0].docNote) box.appendChild(el("div", "pren", "หมายเหตุ · " + xs[0].docNote));
+    box.appendChild(deliverBar(no, xs.reduce((a, x) => a + x.qty, 0)));
+    host.appendChild(box);
+  });
+}
 function drawStock() {
+  loadPre(false);
   const w = $("stockList"); w.textContent = ""; let zero = 0;
   const inc = incomingMap(), incTotal = Object.values(inc).reduce((a, b) => a + b, 0);
   if (incTotal) {
@@ -1799,7 +1870,9 @@ function billBox(b, opts) {
   const tbody = el("tbody");
   b.lines.forEach(l => {
     const r = el("tr");
-    const cells = [l.name + " · " + l.code, l.colour, l.size, b.kind === "recount" ? (l.qty - l.delta) + " → " + l.qty : l.qty];
+    const isPre = b.kind === "sale" && l.delta === 0 && !b.voided;
+    const cells = [l.name + " · " + l.code + (isPre ? " · พรีออเดอร์ รอส่ง" : ""), l.colour, l.size, b.kind === "recount" ? (l.qty - l.delta) + " → " + l.qty : l.qty];
+    if (isPre) r.className = "prerow";
     if (b.kind === "sale") cells.push(baht(l.price), baht(l.amount));
     if (b.kind === "recount") cells.push((l.delta > 0 ? "+" : "") + l.delta);
     cells.forEach((c, i) => r.appendChild(el("td", i > 2 ? "r" : null, c)));
@@ -1834,6 +1907,8 @@ function billBox(b, opts) {
     } else box.appendChild(m);
   }
   const canEdit = opts && opts.undo && b.canUndo && b.kind === "sale" && !b.voided;
+  const pending = b.kind === "sale" && !b.voided ? b.lines.filter(l => l.delta === 0).reduce((a, l) => a + l.qty, 0) : 0;
+  if (pending) box.appendChild(deliverBar(b.no, pending));
   if (b.docNote || b.voided || (opts && opts.undo && b.canUndo)) {
     const f = el("div", "foot");
     f.appendChild(el("span", null, b.voided ? "ย้อนแล้ว โดย " + b.voidedBy : (b.docNote ? "หมายเหตุ · " + b.docNote : "")));
