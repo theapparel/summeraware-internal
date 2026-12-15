@@ -488,6 +488,10 @@ tr.prerow td{color:var(--coral)}
 .precard{border-top:1px solid var(--line-soft);padding-top:.5rem;margin-top:.5rem}
 .pret{display:flex;gap:.5rem;flex-wrap:wrap;font-size:.84rem}.pret span{color:var(--soft)}
 .prel{font-size:.82rem;margin:.15rem 0}.pren{font-size:.78rem;color:var(--soft)}
+.edhdr{display:grid;grid-template-columns:1.3fr 1fr 1.2fr;gap:.4rem;margin-top:.2rem}
+.edhdr label{display:grid;gap:.15rem;font-size:.74rem;color:var(--soft)}
+.edhdr input,.edhdr select{font:inherit;font-size:.86rem;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:.35rem .4rem;background:var(--bg);min-height:38px;width:100%}
+.edhdr .chg{border-color:var(--coral);outline:1px solid var(--coral)}
 .unsaved{border:1.5px solid var(--coral);background:var(--coral-soft);color:var(--ink);border-radius:13px;padding:.7rem .85rem;margin:.2rem 0 .6rem;font-size:.88rem}
 .unsaved b{color:var(--coral);margin:0 .25rem}
 /* editing a saved bill */
@@ -801,6 +805,8 @@ const ERR = {
   "not counted": "ยังไม่มีในใบนับ · not counted yet",
   "too late": "เกิน 10 นาทีแล้ว ย้อนเองไม่ได้ · แจ้งเจ้าของ",
   "nothing to deliver": "บิลนี้ไม่มีพรีออเดอร์ค้างส่ง",
+  "bad time": "เวลาไม่ถูกต้อง",
+  "unknown user": "ไม่พบชื่อพนักงานนี้",
   voided: "บิลนี้ถูกย้อนไปแล้ว แก้ไม่ได้",
   "no bill": "ไม่พบบิลนี้ในสาขานี้ · กด ↻ แล้วลองใหม่",
   "not a sale": "แก้ได้เฉพาะบิลขาย",
@@ -1165,6 +1171,7 @@ $("sBack").addEventListener("click", () => sStep(1));
 $("addMore").addEventListener("click", () => sStep(1));
 $("dropBill").addEventListener("click", () => {
   bill = []; meta = newMeta(); endEdit(); $("unsaved").hidden = true; sStep(1); sync(); });
+let editUsers = null;
 function endEdit() { editing = null; editBack = {}; }
 function drawEditBar() {
   const bar = $("editBar"); bar.textContent = "";
@@ -1172,7 +1179,24 @@ function drawEditBar() {
   bar.hidden = false;
   const t = el("div"); t.append("กำลังแก้บิล ", el("b", null, editing.no), " · เพิ่ม/ลดสินค้า ส่วนลด หมายเหตุ แล้วกดบันทึก");
   bar.appendChild(t);
-  bar.appendChild(el("div", null, "บันทึกแล้วจะแก้ในบิลเดิม · เลขบิล วันที่ และลำดับเดิม ทั้งในแอปและใน Sheet"));
+  bar.appendChild(el("div", null, "บันทึกแล้วจะแก้ในบิลเดิม ลำดับเดิม ทั้งในแอปและใน Sheet · เลขบิล " + editing.no + " และสาขา " + branch + " ไม่เปลี่ยน"));
+  /* date, time and staff stay as they are unless an owner corrects them here */
+  if (S.me.role === "owner") {
+    const g = el("div", "edhdr");
+    const fd = el("label", null), di = el("input"); di.type = "date"; di.value = editing.nd; di.max = S.today;
+    fd.append(el("span", null, "วันที่ขาย"), di);
+    const ft = el("label", null), ti = el("input"); ti.type = "time"; ti.value = editing.nt;
+    ft.append(el("span", null, "เวลา"), ti);
+    const fu = el("label", null), us = el("select");
+    const names = (editUsers || []).slice(); if (names.indexOf(editing.nu) < 0) names.unshift(editing.nu);
+    names.forEach(n => { const o = el("option", null, n); o.value = n; us.appendChild(o); }); us.value = editing.nu;
+    fu.append(el("span", null, "พนักงาน"), us);
+    const mark = () => { [[di, editing.date], [ti, editing.time], [us, editing.user]].forEach(([x, v]) => x.classList.toggle("chg", x.value !== v)); };
+    di.addEventListener("change", () => { editing.nd = di.value || editing.date; mark(); });
+    ti.addEventListener("change", () => { editing.nt = ti.value || editing.time; mark(); });
+    us.addEventListener("change", () => { editing.nu = us.value; mark(); });
+    g.append(fd, ft, fu); bar.appendChild(g); mark();
+  } else bar.appendChild(el("div", null, dlabel(editing.date) + " " + editing.time + " · " + editing.user));
   $("saveBill").firstChild.textContent = "บันทึกบิลที่แก้";
   $("dropBill").textContent = "ยกเลิกการแก้บิล";
 }
@@ -1188,7 +1212,8 @@ async function startEdit(b) {
   Object.assign(meta, { discType: b.discType || "amt", discValue: b.discType && b.discValue ? String(b.discValue) : "",
     gender: bu.gender || "", age: bu.age || "", nat, natOther: !!nat && !NATS.some(n => n[0] === nat), phone: bu.phone || "",
     pay: b.payMethod && b.payMethod !== "unknown" ? b.payMethod : "", note: b.docNote || "" });
-  editing = { no: b.no, date: b.date, slip: "" };
+  editing = { no: b.no, date: b.date, time: b.time, user: b.user, nd: b.date, nt: b.time, nu: b.user, slip: "" };
+  if (S.me.role === "owner" && !editUsers) call("users").then(j => { if (j.ok) { editUsers = (j.users || []).filter(u => u.active !== false).map(u => u.name); if (editing && cur() === "sell") drawEditBar(); } });
   billCid = null;
   if (b.hasSlip) {
     busy(true); const j = await call("saleSlip", { docNo: b.no }); busy(false);
@@ -1485,7 +1510,8 @@ $("saveBill").addEventListener("click", async () => {
     payMethod: meta.pay, slip: meta.pay !== "cash" && meta.slip ? meta.slip : "" };
   /* editing a saved bill: the server rewrites that bill's own rows (same number, same place, same order) */
   if (was) Object.assign(saleBody, histQuery(), { docNo: was, slipChanged: !!saleBody.slip && saleBody.slip !== editing.slip });
-  if (was && !saleBody.slipChanged) saleBody.slip = "";   /* the bill keeps its slip; no need to send the picture again */
+  if (was && !saleBody.slipChanged) saleBody.slip = "";
+  if (was && S.me.role === "owner") Object.assign(saleBody, { date: editing.nd, time: editing.nt, user: editing.nu });   /* the bill keeps its slip; no need to send the picture again */
   const act = was ? "editSale" : "save";
   let j = await call(act, saleBody);
   if (!j.ok && j.error === "busy") { await new Promise(r => setTimeout(r, 1500)); j = await call(act, saleBody); }
